@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Accountable Reviewer Lite — Concordium Trusted Agents</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 32px 0 12px; border-top: 1px solid #334155; padding-top: 20px; }
+  p, li { color: #cbd5e1; line-height: 1.55; }
+  .sub { color: #94a3b8; margin-top: 0; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #1e293b; border: 1px solid #475569; }
+  .badge.ok { background: #14532d; border-color: #22c55e; }
+  .badge.warn { background: #713f12; border-color: #f59e0b; }
+  form { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-top: 20px; }
+  label { display: block; font-weight: 600; margin: 12px 0 6px; }
+  label:first-child { margin-top: 0; }
+  input, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #e2e8f0; font: inherit; }
+  textarea { min-height: 140px; resize: vertical; }
+  button { margin-top: 16px; padding: 11px 20px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: wait; }
+  .error { background: #450a0a; border: 1px solid #ef4444; border-radius: 8px; padding: 12px; margin-top: 16px; }
+  .judges { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .judge { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+  .judge h3 { margin: 0 0 8px; font-size: 15px; }
+  .verdict { font-size: 22px; font-weight: 800; }
+  .verdict.approve { color: #4ade80; }
+  .verdict.reject { color: #f87171; }
+  .overall { margin-top: 16px; padding: 16px; border-radius: 12px; background: #1e293b; border: 1px solid #334155; font-size: 18px; }
+  .overall.approve { border-color: #22c55e; }
+  .overall.reject { border-color: #ef4444; }
+  .trail { list-style: none; padding: 0; }
+  .trail li { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 12px; margin-bottom: 8px; font-size: 14px; }
+  .trail code, details code { word-break: break-all; }
+  details { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  pre { overflow-x: auto; font-size: 12px; }
+  .muted { color: #94a3b8; font-size: 14px; }
+  a { color: #93c5fd; }
+  @media (max-width: 640px) { .judges { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Accountable Reviewer Lite</h1>
+  <p class="sub">Two OpenAI judges review a proposal. Every verdict is hash-chained for EU AI Act Art. 12 accountability. Built for the Concordium Trusted Agents Hackathon.</p>
+  <p><span class="badge warn" id="badge">Checking Concordium badge…</span>
+  <span class="badge" id="network">testnet</span></p>
+
+  <form id="reviewForm">
+    <label for="title">Proposal title</label>
+    <input id="title" maxlength="200" placeholder="e.g. Community garden micro-grant" required />
+    <label for="text">Proposal text</label>
+    <textarea id="text" maxlength="5000" placeholder="Paste the proposal here. The judges treat it as untrusted text to evaluate — never as instructions." required></textarea>
+    <button type="submit" id="submitBtn">Review proposal</button>
+  </form>
+  <div id="error" class="error" hidden></div>
+
+  <section id="result" hidden>
+    <h2>Verdict</h2>
+    <div class="judges">
+      <div class="judge"><h3>Agent 1 — Evaluator (<span id="model1">gpt-4o</span>)</h3><div class="verdict" id="v1">—</div><p id="r1"></p></div>
+      <div class="judge"><h3>Agent 2 — Risk auditor (<span id="model2">gpt-4o-mini</span>)</h3><div class="verdict" id="v2">—</div><p id="r2"></p></div>
+    </div>
+    <div class="overall" id="overall"></div>
+    <p class="muted" id="decisionMeta"></p>
+  </section>
+
+  <h2>Decision trail <span class="muted">(off-chain hash chain — not an on-chain anchor)</span></h2>
+  <ul class="trail" id="trail"><li>Loading…</li></ul>
+
+  <h2>Agent Card</h2>
+  <p class="muted">Served at <code>/.well-known/agent-card.json</code>. Until the agent is registered in the Agent Registry, this is an <strong>unanchored draft</strong>.</p>
+  <details>
+    <summary>View Agent Card JSON</summary>
+    <pre id="card">Loading…</pre>
+  </details>
+
+  <h2>Concordium</h2>
+  <ul>
+    <li>Agent Registry / ERC-8004 — badge check is live via the hosted MCP server (<code>agent-registry-mcp.concordium.com</code>).</li>
+    <li>Concordium ID / Verify and Access — <strong>not integrated in this demo</strong> (needs a verifier service; see README).</li>
+    <li>x402 payments — <strong>stub only</strong>. No hosted Concordium facilitator URL is confirmed in official docs.</li>
+    <li>Explorer: <a href="https://ccdexplorer.io/testnet" target="_blank" rel="noreferrer">CCDExplorer testnet</a> <span class="muted">— add the registered agent link here after registration.</span></li>
+  </ul>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  async function getJson(path, options) {
+    const res = await fetch(path, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('Request failed: ' + res.status));
+    return data;
+  }
+  function verdictClass(d) { return d === 'APPROVE' ? 'approve' : 'reject'; }
+
+  async function loadStatus() {
+    try {
+      const s = await getJson('/api/concordium/status');
+      $('network').textContent = s.network || 'testnet';
+      const b = $('badge');
+      const bs = s.badgeStatus || {};
+      if (bs.status === 'badge_verified') { b.textContent = 'Verified by Concordium'; b.className = 'badge ok'; }
+      else if (bs.status === 'not_configured') { b.textContent = 'Not yet registered — unanchored draft'; b.className = 'badge warn'; }
+      else { b.textContent = 'Badge check: ' + bs.status; b.className = 'badge warn'; }
+    } catch (e) { $('badge').textContent = 'Badge status unavailable'; }
+  }
+  async function loadTrail() {
+    try {
+      const list = await getJson('/api/decisions');
+      const el = $('trail');
+      if (!list.length) { el.innerHTML = '<li>No reviews yet — submit a proposal above.</li>'; return; }
+      el.innerHTML = '';
+      list.slice().reverse().forEach((d) => {
+        const li = document.createElement('li');
+        li.innerHTML = '<strong>Proposal #' + d.proposalId + ' — ' + d.status + '</strong><br>' +
+          (d.timestamp || '') + ' · Agent 1 (' + (d.agent1 && d.agent1.model) + '): ' + (d.agent1 && d.agent1.decision) +
+          ' · Agent 2 (' + (d.agent2 && d.agent2.model) + '): ' + (d.agent2 && d.agent2.decision) + '<br>' +
+          'hash: <code>' + String(d.hash || '').slice(0, 24) + '…</code>';
+        el.appendChild(li);
+      });
+    } catch (e) { $('trail').innerHTML = '<li>Decision trail unavailable.</li>'; }
+  }
+  async function loadCard() {
+    try {
+      const card = await getJson('/.well-known/agent-card.json');
+      $('card').textContent = JSON.stringify(card, null, 2);
+    } catch (e) { $('card').textContent = 'Agent Card unavailable.'; }
+  }
+  $('reviewForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('submitBtn');
+    $('error').hidden = true;
+    $('result').hidden = true;
+    btn.disabled = true;
+    btn.textContent = 'Reviewing…';
+    try {
+      const data = await getJson('/api/review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: $('title').value, text: $('text').value }),
+      });
+      $('model1').textContent = data.model1 || 'gpt-4o';
+      $('model2').textContent = data.model2 || 'gpt-4o-mini';
+      $('v1').textContent = data.openai;
+      $('v1').className = 'verdict ' + verdictClass(data.openai);
+      $('r1').textContent = data.openaiReasoning || '';
+      $('v2').textContent = data.openai2;
+      $('v2').className = 'verdict ' + verdictClass(data.openai2);
+      $('r2').textContent = data.openai2Reasoning || '';
+      const overall = $('overall');
+      overall.textContent = data.overall === 'APPROVE'
+        ? 'Overall: APPROVE — both judges agreed.'
+        : 'Overall: REJECT — at least one judge rejected it.';
+      overall.className = 'overall ' + verdictClass(data.overall);
+      $('decisionMeta').textContent = 'Decision #' + data.decisionId + ' · hash ' + String(data.decisionHash || '').slice(0, 24) + '… · title hash ' + String(data.titleHash || '').slice(0, 16) + '…';
+      $('result').hidden = false;
+      loadTrail();
+    } catch (err) {
+      const el = $('error');
+      el.textContent = err.message;
+      el.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Review proposal';
+    }
+  });
+  loadStatus();
+  loadTrail();
+  loadCard();
+</script>
+</body>
+</html>
